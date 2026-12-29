@@ -197,3 +197,10 @@ The Products & Sales screen includes a seller-only notification panel. It loads 
 ## Checkout success return page
 
 Both the public storefront and authenticated Checkout creation now return buyers to `/checkout-success.html` with Stripe's Checkout Session ID. This page deliberately says the payment is being verified: a successful browser redirect is not proof of payment. Buyers can continue to the dashboard, where the session ID is prefilled for the existing secure download verification flow, or sign in and refresh the purchase library. The Stripe webhook remains the source of truth for paid status and entitlements.
+
+
+## Customer order history and account library
+
+The Products & Sales customer library now presents order cards using records returned by the JWT-authenticated `my-library` Edge Function. Buyers can filter all orders, paid, partially refunded, refunded, and orders without active download access; expand an order to inspect its checkout reference and product key; and export their returned order history to CSV. The view displays the recorded order date, payment total, refunded amount, payment status, and entitlement status. Download controls remain enabled only when the verified record reports a paid payment and active entitlement. The CSV is generated locally from the authenticated library response and is not uploaded elsewhere.
+
+The library is a digital-delivery purchase history, not a complete payment processor ledger: it includes purchases for which the seller's delivery entitlement exists. Refund and payment states update only when the Stripe webhook receives and processes the corresponding event. It does not expose card details or allow buyers to change or cancel payments.
