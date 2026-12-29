@@ -204,3 +204,10 @@ Both the public storefront and authenticated Checkout creation now return buyers
 The Products & Sales customer library now presents order cards using records returned by the JWT-authenticated `my-library` Edge Function. Buyers can filter all orders, paid, partially refunded, refunded, and orders without active download access; expand an order to inspect its checkout reference and product key; and export their returned order history to CSV. The view displays the recorded order date, payment total, refunded amount, payment status, and entitlement status. Download controls remain enabled only when the verified record reports a paid payment and active entitlement. The CSV is generated locally from the authenticated library response and is not uploaded elsewhere.
 
 The library is a digital-delivery purchase history, not a complete payment processor ledger: it includes purchases for which the seller's delivery entitlement exists. Refund and payment states update only when the Stripe webhook receives and processes the corresponding event. It does not expose card details or allow buyers to change or cancel payments.
+
+
+## Customer support and refund-request tracking
+
+Apply `migrations/20261229_purchase_support_cases.sql` after the purchase-entitlements migration and deploy `manage-purchase-support`. The function requires `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. Buyers must sign in with the checkout email; the function checks that email against the private purchase entitlement before accepting an order-linked request. Sellers can list and update only cases owned by their authenticated user. Browser roles have no direct table grants.
+
+Buyers can submit product questions, access issues, or refund requests from an order card. Sellers can move cases between open, in-progress, resolved and closed. A refund request is only a support case: it does not issue a Stripe refund, change payment status, or revoke access. The seller must process approved refunds in Stripe; the signed webhook remains the source of truth. No support email notifications or SLA automation are configured.
