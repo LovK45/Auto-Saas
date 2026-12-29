@@ -154,25 +154,46 @@ $('deliveryProductForms').onclick=async event=>{
 };
 
 $('refreshSales').onclick=refreshSales;
+let customerPurchases=[];
+function renderCustomerOrders(){
+ const listEl=$('customerLibraryList'),filter=$('customerOrderFilter')?.value||'all';
+ const rows=customerPurchases.filter(p=>filter==='all'||(filter==='paid'&&p.payment_status==='paid')||(filter==='partial'&&p.payment_status==='partially_refunded')||(filter==='refunded'&&p.payment_status==='refunded')||(filter==='unavailable'&&(p.entitlement_status!=='active'||p.payment_status!=='paid')));
+ if(!customerPurchases.length){listEl.className='list empty';listEl.textContent='No verified purchase records were found for this signed-in email.';return}
+ if(!rows.length){listEl.className='list empty';listEl.textContent='No orders match this filter.';return}
+ listEl.className='list';
+ listEl.innerHTML=rows.map(p=>{
+  const date=p.paid_at||p.created_at;
+  const amount=moneyMinor(Number(p.amount_total||0),p.currency||'usd');
+  const refunded=Number(p.amount_refunded||0)>0?moneyMinor(Number(p.amount_refunded),p.currency||'usd'):'None';
+  const status=p.payment_status==='partially_refunded'?'Partially refunded':p.payment_status==='refunded'?'Refunded':p.payment_status==='paid'?'Paid':p.payment_status||'Unknown';
+  const canDownload=p.entitlement_status==='active'&&p.payment_status==='paid';
+  const ref=String(p.checkout_session_id||'');
+  return '<article class="customer-order"><div class="customer-order-top"><div><b>'+esc(p.product_name||('Product '+p.product_key))+'</b><small>'+esc(p.product_description||'')+'</small></div><span class="order-status '+(canDownload?'is-paid':'is-limited')+'">'+esc(status)+'</span></div><div class="customer-order-grid"><div><small>Order date</small><strong>'+esc(date?new Date(date).toLocaleDateString():'Unavailable')+'</strong></div><div><small>Total paid</small><strong>'+esc(amount)+'</strong></div><div><small>Refunded</small><strong>'+esc(refunded)+'</strong></div><div><small>Digital access</small><strong>'+esc(p.entitlement_status||'unknown')+'</strong></div></div><details><summary>Order details</summary><p>Order reference</p><code>'+esc(ref)+'</code><p>Product key: '+esc(p.product_key)+'</p><p>Payment status: '+esc(p.payment_status)+'</p></details><button class="primary" '+(canDownload?'data-library-download="'+esc(ref)+'"':'disabled')+'>'+(canDownload?'Download purchased product':'Download unavailable')+'</button></article>';
+ }).join('');
+}
 async function refreshCustomerLibrary(){
  const status=$('customerLibraryStatus'),listEl=$('customerLibraryList');
- if(!sb||!activeUser){status.textContent='Sign in required';listEl.className='list empty';listEl.textContent='Sign in using the email used at Stripe Checkout.';return}
+ if(!sb||!activeUser){customerPurchases=[];status.textContent='Sign in required';listEl.className='list empty';listEl.textContent='Sign in using the email used at Stripe Checkout.';$('exportCustomerOrders').disabled=true;return}
  status.textContent='Loading your purchases…';listEl.className='list empty';listEl.textContent='Loading…';
  try{
   const {data,error}=await sb.functions.invoke('my-library',{method:'GET'});
   if(error)throw error;
-  const rows=data?.purchases||[];
-  if(!rows.length){status.textContent='No configured product deliveries found for '+activeUser.email+'.';listEl.className='list empty';listEl.textContent='Paid purchases appear here after the seller configures a private delivery file.';return}
-  status.textContent=rows.length+' purchase record(s) found for '+activeUser.email+'.';
-  listEl.className='list';
-  listEl.innerHTML=rows.map(p=>{
-   const date=p.paid_at||p.created_at,amount=moneyMinor(Number(p.amount_total||0),p.currency||'usd');
-   const canDownload=p.entitlement_status==='active'&&p.payment_status==='paid';
-   return '<div class="stackitem"><div><b>'+esc(p.product_name||('Product '+p.product_key))+'</b><small>'+esc(p.product_description||'')+'</small><small>'+esc(amount)+' · '+esc(p.payment_status)+' · '+esc(date?new Date(date).toLocaleDateString():'Date unavailable')+'</small><small>Access: '+esc(p.entitlement_status)+'</small></div><button '+(canDownload?'data-library-download="'+esc(p.checkout_session_id)+'"':'disabled')+'>'+(canDownload?'Download':'Unavailable')+'</button></div>';
-  }).join('');
- }catch(error){status.textContent=error?.message||'Could not load your library.';listEl.className='list empty';listEl.textContent='Purchase history could not be loaded.'}
+  customerPurchases=Array.isArray(data?.purchases)?data.purchases:[];
+  status.textContent=customerPurchases.length+' verified order record(s) found for '+activeUser.email+'. Payment and refund status come from Stripe webhook records.';
+  $('exportCustomerOrders').disabled=!customerPurchases.length;
+  renderCustomerOrders();
+ }catch(error){customerPurchases=[];status.textContent=error?.message||'Could not load your library.';listEl.className='list empty';listEl.textContent='Purchase history could not be loaded.';$('exportCustomerOrders').disabled=true}
 }
 $('refreshLibrary').onclick=refreshCustomerLibrary;
+$('customerOrderFilter').onchange=renderCustomerOrders;
+$('exportCustomerOrders').onclick=()=>{
+ if(!customerPurchases.length)return;
+ const cols=['product_name','product_key','checkout_session_id','payment_status','entitlement_status','amount_total','amount_refunded','currency','created_at','paid_at'];
+ const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const csv=[cols.join(','),...customerPurchases.map(p=>cols.map(k=>quote(p[k])).join(','))].join('\r\n');
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='autopilot-order-history.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+};
 $('customerLibraryList').addEventListener('click',async event=>{
  const button=event.target.closest('[data-library-download]');if(!button)return;
  const id=button.getAttribute('data-library-download');button.disabled=true;
