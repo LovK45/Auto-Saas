@@ -17,8 +17,8 @@ async function syncSubscription(sub:Stripe.Subscription){
  const interval=(sub.metadata?.billing_interval??(item?.price.recurring?.interval==="year"?"year":"month")) as "month"|"year";
  const {error}=await db.from("autopilot_subscriptions").upsert({
   owner_id:ownerId,stripe_customer_id:customerId,stripe_subscription_id:sub.id,plan_key:planKey,billing_interval:interval,status:sub.status,
-  current_period_start:item?.current_period_start?new Date(item.current_period_start*1000).toISOString():null,
-  current_period_end:item?.current_period_end?new Date(item.current_period_end*1000).toISOString():null,
+  current_period_start:sub.current_period_start?new Date(sub.current_period_start*1000).toISOString():null,
+  current_period_end:sub.current_period_end?new Date(sub.current_period_end*1000).toISOString():null,
   cancel_at_period_end:sub.cancel_at_period_end,canceled_at:sub.canceled_at?new Date(sub.canceled_at*1000).toISOString():null,
   trial_end:sub.trial_end?new Date(sub.trial_end*1000).toISOString():null,
   latest_invoice_id:typeof sub.latest_invoice==="string"?sub.latest_invoice:sub.latest_invoice?.id??null,updated_at:new Date().toISOString()
