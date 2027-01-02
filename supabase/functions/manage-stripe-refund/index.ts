@@ -16,6 +16,11 @@ Deno.serve(async(req:Request)=>{
  const {data:authData,error:authError}=await userClient.auth.getUser(token),user=authData?.user;
  if(authError||!user)return json({error:"Invalid or expired seller session"},401,origin);
  let input:any;try{const raw=await req.text();if(raw.length>5000)return json({error:"Request too large"},413,origin);input=JSON.parse(raw)}catch{return json({error:"Invalid JSON"},400,origin)}
+ if(input.action==="seller_list"){
+  const {data:operations,error}=await db.from("stripe_refund_operations").select("id,stripe_checkout_session_id,stripe_refund_id,amount,currency,reason,status,failure_code,created_at,updated_at").eq("owner_id",user.id).order("created_at",{ascending:false}).limit(100);
+  if(error)return json({error:"Could not load refund operations"},500,origin);
+  return json({operations:operations??[]},200,origin);
+ }
  const sid=input.checkout_session_id,key=input.idempotency_key,reason=input.reason??"requested_by_customer";
  if(typeof sid!=="string"||!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sid)||typeof key!=="string"||!/^[0-9a-f-]{36}$/i.test(key)||!["requested_by_customer","duplicate","fraudulent"].includes(reason))return json({error:"Invalid refund request"},400,origin);
  const {data:prior,error:priorError}=await db.from("stripe_refund_operations").select("stripe_refund_id,status,amount,currency").eq("idempotency_key",key).maybeSingle();
