@@ -97,6 +97,38 @@ async function sendPurchaseConfirmation(input: {
   if (sentError) throw sentError;
 }
 
+async function syncDispute(dispute: Stripe.Dispute) {
+  const paymentIntentId = typeof dispute.payment_intent === "string"
+    ? dispute.payment_intent : dispute.payment_intent?.id;
+  if (!paymentIntentId) return; // No purchase can be safely attributed.
+  const { data: purchase, error: purchaseError } = await db.from("purchases")
+    .select("owner_id,workspace_id,stripe_checkout_session_id,product_key,customer_email")
+    .eq("stripe_payment_intent_id", paymentIntentId).maybeSingle();
+  if (purchaseError) throw purchaseError;
+  if (!purchase) return; // Not a purchase in this workspace.
+  const { error } = await db.from("stripe_disputes").upsert({
+    stripe_dispute_id: dispute.id,
+    stripe_charge_id: typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id ?? null,
+    stripe_payment_intent_id: paymentIntentId,
+    stripe_checkout_session_id: purchase.stripe_checkout_session_id,
+    owner_id: purchase.owner_id,
+    workspace_id: purchase.workspace_id,
+    product_key: purchase.product_key,
+    customer_email: purchase.customer_email,
+    amount: dispute.amount,
+    currency: dispute.currency,
+    reason: dispute.reason,
+    status: dispute.status,
+    evidence_due_by: dispute.evidence_details?.due_by
+      ? new Date(dispute.evidence_details.due_by * 1000).toISOString() : null,
+    evidence_submitted: dispute.evidence_details?.has_evidence ?? false,
+    is_charge_refundable: dispute.is_charge_refundable ?? false,
+    stripe_created_at: new Date(dispute.created * 1000).toISOString(),
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "stripe_dispute_id" });
+  if (error) throw error;
+}
+
 async function reconcileRefund(refund: Stripe.Refund) {
   const status = refund.status === "succeeded" ? "succeeded"
     : refund.status === "failed" ? "failed"
@@ -170,6 +202,9 @@ Deno.serve(async (req: Request) => {
     "charge.refunded",
     "refund.updated",
     "refund.failed",
+    "charge.dispute.created",
+    "charge.dispute.updated",
+    "charge.dispute.closed",
   ]);
   if (!supported.has(event.type)) return json({ received: true, ignored: true });
 
@@ -264,6 +299,8 @@ Deno.serve(async (req: Request) => {
           currency: (session.currency ?? "usd").toLowerCase(),
         });
       }
+    } else if (event.type.startsWith("charge.dispute.")) {
+      await syncDispute(event.data.object as Stripe.Dispute);
     } else if (event.type === "refund.updated" || event.type === "refund.failed") {
       await reconcileRefund(event.data.object as Stripe.Refund);
     } else if (event.type === "charge.refunded") {
