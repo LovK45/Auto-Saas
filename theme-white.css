@@ -1,0 +1,116 @@
+/* AutoPilot Growth OS — Phase 1 white-first design system
+   Loaded after styles.css and billing.css. Keeps the existing application markup intact. */
+:root {
+  color-scheme: light;
+  --bg: #f7f8fc;
+  --panel: #ffffff;
+  --panel2: #f3f1ff;
+  --text: #17152b;
+  --muted: #68677d;
+  --pink: #7c3aed;
+  --purple: #6d28d9;
+  --cyan: #0891b2;
+  --line: #e8e7f1;
+  --font: 'DM Sans', sans-serif;
+  --display: 'Space Grotesk', sans-serif;
+}
+html { background: var(--bg); }
+body { background: var(--bg); color: var(--text); }
+.sidebar {
+  background: rgba(255,255,255,.94);
+  border-right: 1px solid var(--line);
+  box-shadow: 8px 0 30px rgba(34,25,74,.035);
+  backdrop-filter: blur(18px);
+}
+.brand { color: #21183e; }
+.brand b { background: linear-gradient(135deg,#8b5cf6,#c4b5fd); color:#fff; }
+.eyebrow { color:#77738f; }
+.sidebar nav button { color:#625f78; }
+.sidebar nav button:hover,.sidebar nav button.active {
+  background:linear-gradient(90deg,#7c3aed14,#a78bfa1c);
+  color:#5b21b6;
+}
+.side-foot { color:#059669; border-color:var(--line); }
+.side-foot small { color:#89869d; }
+.shell main { color:var(--text); }
+header { border-color:var(--line); }
+h1,h2,h3 { color:#201b35; }
+.online { color:#059669; }
+.hero {
+  background:
+    radial-gradient(circle at 82% 20%,rgba(196,181,253,.62),transparent 29%),
+    linear-gradient(115deg,#f1eaff 0%,#f8edfb 52%,#e6f7fb 100%);
+  border:1px solid #e8defd;
+  box-shadow:0 18px 45px rgba(91,33,182,.08);
+}
+.hero h2 { color:#241b3d; }
+.hero h2 em { color:#6d28d9; }
+.hero p { color:#625b75; }
+.hero-art span {
+  background:linear-gradient(135deg,#fff,#ddd6fe);
+  color:#6d28d9;
+  box-shadow:0 12px 45px rgba(124,58,237,.18);
+}
+.hero-art i,.hero-art b {
+  background:rgba(255,255,255,.84);
+  border:1px solid rgba(124,58,237,.15);
+  color:#5b21b6;
+}
+.primary {
+  background:linear-gradient(110deg,#7c3aed,#5b5bd6);
+  color:#fff;
+  box-shadow:0 8px 22px rgba(91,33,182,.2);
+}
+.secondary { background:#f3f1ff; color:#5b21b6; border:1px solid #e4defa; }
+.danger { background:#fff1f2; color:#be123c; }
+.metrics article,.panel {
+  background:#fff;
+  border:1px solid var(--line);
+  box-shadow:0 8px 28px rgba(30,24,58,.045);
+}
+.metrics span,.section-title p,.section-title small { color:#77738b; }
+.metrics strong { color:#211b37; }
+.metrics small,.panel>small { color:#77738b; }
+.quick button {
+  background:#faf9ff;
+  border:1px solid #ece8f8;
+  color:#28213e;
+}
+.quick button:hover { border-color:#a78bfa; background:#f5f1ff; }
+.quick b,.automation-grid article>b { color:#7c3aed; }
+.quick small { color:#77738b; }
+.empty { color:#77738b; border-color:#e4e1ed; }
+.notice {
+  background:#f3f0ff;
+  border:1px solid #ded5fb;
+  color:#625a78;
+}
+.notice b { color:#5b21b6; }
+.panel label { color:#514b67; }
+input,select,textarea {
+  background:#fff;
+  border:1px solid #dedbe9;
+  color:#211b37;
+}
+input:focus,select:focus,textarea:focus {
+  border-color:#8b5cf6;
+  box-shadow:0 0 0 3px rgba(139,92,246,.13);
+}
+input::placeholder,textarea::placeholder { color:#9692a7; }
+.output { color:#39334d; }
+.linkbtn { color:#6d28d9; }
+.stackitem { background:#f7f5ff; color:#28213e; border:1px solid #ebe7f7; }
+.stackitem small { color:#77738b; }
+.stackitem button { color:#7c3aed; }
+.stackitem a { color:#6d28d9; }
+select option { background:#fff; color:#211b37; }
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible {
+  outline:3px solid rgba(124,58,237,.42);
+  outline-offset:2px;
+}
+@media (max-width:900px) {
+  .sidebar { background:#fff; box-shadow:12px 0 36px rgba(28,20,56,.12); }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+}
