@@ -19,3 +19,6 @@ create index if not exists stripe_refund_owner_created_idx on public.stripe_refu
 create index if not exists stripe_refund_session_idx on public.stripe_refund_operations(stripe_checkout_session_id);
 alter table public.stripe_refund_operations enable row level security;
 revoke all on public.stripe_refund_operations from anon,authenticated;
+
+-- Prevent concurrent or repeated active/full refund requests for the same checkout session.
+create unique index if not exists stripe_refund_one_active_per_session_idx on public.stripe_refund_operations(stripe_checkout_session_id) where status in ('processing','pending','succeeded');
