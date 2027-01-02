@@ -12,7 +12,7 @@ revoke all on public.autopilot_plan_prices from anon, authenticated;
 create table if not exists public.autopilot_subscriptions (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  stripe_customer_id text unique,
+  stripe_customer_id text,
   stripe_subscription_id text unique,
   stripe_checkout_session_id text unique,
   plan_key text not null check (plan_key in ('pro','business')),
@@ -27,6 +27,7 @@ create table if not exists public.autopilot_subscriptions (
   updated_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
+create index if not exists autopilot_subscriptions_customer_idx on public.autopilot_subscriptions(stripe_customer_id) where stripe_customer_id is not null;
 create index if not exists autopilot_subscriptions_owner_idx
   on public.autopilot_subscriptions(owner_id, updated_at desc);
 alter table public.autopilot_subscriptions enable row level security;
@@ -46,3 +47,7 @@ create table if not exists public.autopilot_subscription_webhook_events (
 );
 alter table public.autopilot_subscription_webhook_events enable row level security;
 revoke all on public.autopilot_subscription_webhook_events from anon, authenticated;
+
+insert into public.autopilot_plan_prices(plan_key,active)
+values ('pro',false),('business',false)
+on conflict (plan_key) do nothing;
