@@ -238,11 +238,14 @@ Deno.serve(async (req: Request) => {
           .select("stripe_checkout_session_id").eq("stripe_payment_intent_id", paymentIntentId).maybeSingle();
         if (purchaseLookupError) throw purchaseLookupError;
         if (purchase) {
-          const { error: entitlementError } = await db.from("purchase_entitlements").update({
-            entitlement_status: charge.refunded ? "revoked" : "inactive",
-            updated_at: new Date().toISOString(),
-          }).eq("stripe_checkout_session_id", purchase.stripe_checkout_session_id);
-          if (entitlementError) throw entitlementError;
+          // Partial refunds do not automatically revoke paid digital access.
+          if (charge.refunded) {
+            const { error: entitlementError } = await db.from("purchase_entitlements").update({
+              entitlement_status: "revoked",
+              updated_at: new Date().toISOString(),
+            }).eq("stripe_checkout_session_id", purchase.stripe_checkout_session_id);
+            if (entitlementError) throw entitlementError;
+          }
         }
       }
     }
