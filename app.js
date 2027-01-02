@@ -154,6 +154,7 @@ $('deliveryProductForms').onclick=async event=>{
  finally{button.disabled=false}
 };
 
+$('purchaseList').addEventListener('click',async event=>{const button=event.target.closest('[data-full-refund]');if(!button)return;const sid=button.dataset.fullRefund,amount=moneyMinor(Number(button.dataset.refundAmount),button.dataset.refundCurrency);if(!confirm('Issue a FULL refund of '+amount+' to '+(button.dataset.refundCustomer||'this customer')+'? This action is processed by Stripe and cannot be undone.'))return;button.disabled=true;button.textContent='Processing…';try{const {data,error}=await sb.functions.invoke('manage-stripe-refund',{body:{checkout_session_id:sid,idempotency_key:crypto.randomUUID(),reason:'requested_by_customer'}});if(error)throw error;if(data?.error)throw new Error(data.error);note('Refund '+(data.refund?.status||'accepted')+'. Refreshing Stripe order status…');await refreshSales()}catch(err){note(err.message||'Refund could not be processed. Check Stripe before retrying.');button.disabled=false;button.textContent='Refund remaining balance'}});
 $('refreshSales').onclick=refreshSales;
 let customerPurchases=[];
 async function supportApi(payload){const {data,error}=await sb.functions.invoke('manage-purchase-support',{body:payload});if(error)throw error;if(data?.error)throw new Error(data.error);return data}
