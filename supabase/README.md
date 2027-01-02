@@ -221,3 +221,41 @@ Apply `migrations/20270101_stripe_refund_operations.sql` and deploy `manage-stri
 ## Stripe disputes and chargeback preparation
 
 Apply `migrations/20270101_stripe_disputes.sql`, deploy `manage-stripe-disputes`, and redeploy the signed `stripe-webhook`. Subscribe the Stripe webhook endpoint to `charge.dispute.created`, `charge.dispute.updated`, and `charge.dispute.closed` in addition to the existing payment/refund events. The webhook maps disputes to purchases by PaymentIntent and stores only disputes it can safely associate with a workspace. Dispute records and seller evidence drafts are private; browser roles have no direct table grants. The seller dashboard displays status, amount, reason, evidence deadline, and whether Stripe reports evidence submitted. Sellers can save a JSON evidence draft and internal notes. Saving a draft does not submit evidence, upload documents, contact the card network, or change a dispute status. Evidence submission, file upload, deadline alerts, and dispute-outcome automation are not included. Verify all event types in Stripe test mode before live use.
+
+
+## Auto-Saas platform subscriptions (separate from seller checkouts)
+
+The platform membership flow is separate from seller digital-product sales. Auto-Saas customers subscribe to Pro or Business; their own buyers continue using the existing one-time product Checkout, purchase ledger, private delivery, refunds and disputes.
+
+### New subscription files
+- Migration: `migrations/20270101_autopilot_subscriptions.sql`
+- Checkout: `functions/create-platform-subscription/index.ts`
+- Customer Portal: `functions/create-billing-portal/index.ts`
+- Dedicated signed webhook: `functions/platform-subscription-webhook/index.ts`
+- Browser UI: `../billing.js` and the Membership & Billing panel in `../index.html`
+
+### Deployment sequence
+1. Apply `migrations/20270101_autopilot_subscriptions.sql` in the Supabase SQL Editor.
+2. Deploy:
+   ```sh
+   supabase functions deploy create-platform-subscription
+   supabase functions deploy create-billing-portal
+   supabase functions deploy platform-subscription-webhook --no-verify-jwt
+   ```
+3. Set function secrets (never in browser code): `STRIPE_SECRET_KEY`, `STRIPE_PLATFORM_SUBSCRIPTION_WEBHOOK_SECRET`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `APP_BASE_URL`.
+4. In Stripe test mode, create recurring monthly and annual Prices for the Pro and Business plans. Add their Price IDs to the private `autopilot_plan_prices` table:
+   - `plan_key='pro'`, `stripe_monthly_price_id`, `stripe_annual_price_id`, `active=true`
+   - `plan_key='business'`, `stripe_monthly_price_id`, `stripe_annual_price_id`, `active=true`
+5. Create a separate Stripe webhook endpoint for `platform-subscription-webhook`. Subscribe to `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`, and `invoice.payment_succeeded`. Store its signing secret only as `STRIPE_PLATFORM_SUBSCRIPTION_WEBHOOK_SECRET`.
+6. Enable the Stripe Customer Portal in the Stripe Dashboard and configure allowed plan changes and cancellation behavior. Recommended default: cancellation at period end; allow customers to update payment methods and manage eligible plan changes.
+7. Test new monthly and annual subscriptions, duplicate webhook delivery, failed invoice payment, cancellation at period end, and Customer Portal return before enabling live prices.
+
+### Proposed launch pricing displayed in the app
+- Free: $0
+- Pro: $19/month or $190/year
+- Business: $49/month or $490/year
+
+These are proposed prices, not yet created Stripe Prices. The migration intentionally seeds both paid plans as inactive and with no Price IDs. Checkout stays blocked until real Price IDs are entered and the plans are activated. No live-mode account or live recurring Price has been configured by this code change.
+
+### Access-control note
+The subscription webhook records Stripe's subscription lifecycle in a private server-written table. The current app UI displays billing status, but production feature gating must be enforced by server-side authorization in every protected Edge Function and any shared-data RLS policy. Do not rely on hiding buttons in browser JavaScript as access control. This release adds the subscription ledger and hosted billing flows; it does not yet enforce Pro/Business limits across every feature. Test all entitlement boundaries before selling paid access.
