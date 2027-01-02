@@ -97,6 +97,46 @@ async function sendPurchaseConfirmation(input: {
   if (sentError) throw sentError;
 }
 
+async function reconcileRefund(refund: Stripe.Refund) {
+  const status = refund.status === "succeeded" ? "succeeded"
+    : refund.status === "failed" ? "failed"
+    : refund.status === "canceled" ? "canceled"
+    : "pending";
+  const failureCode = refund.failure_reason ?? null;
+
+  // Prefer Stripe's immutable refund ID. If the API call succeeded but the
+  // original audit-row update failed, recover the reserved operation by
+  // payment intent + amount, selecting only the newest unresolved reservation.
+  if (refund.id) {
+    const { data: exact, error: exactError } = await db.from("stripe_refund_operations")
+      .select("id").eq("stripe_refund_id", refund.id).maybeSingle();
+    if (exactError) throw exactError;
+    if (exact) {
+      const { error } = await db.from("stripe_refund_operations").update({
+        status, failure_code: failureCode, updated_at: new Date().toISOString(),
+      }).eq("id", exact.id);
+      if (error) throw error;
+      return;
+    }
+  }
+
+  const paymentIntentId = typeof refund.payment_intent === "string"
+    ? refund.payment_intent : refund.payment_intent?.id;
+  if (!paymentIntentId) return;
+  const { data: candidates, error: candidateError } = await db.from("stripe_refund_operations")
+    .select("id").eq("stripe_payment_intent_id", paymentIntentId)
+    .eq("amount", refund.amount).in("status", ["processing", "pending"])
+    .is("stripe_refund_id", null).order("created_at", { ascending: false }).limit(1);
+  if (candidateError) throw candidateError;
+  const candidate = candidates?.[0];
+  if (!candidate) return; // Refund was not initiated through this seller workflow.
+  const { error } = await db.from("stripe_refund_operations").update({
+    stripe_refund_id: refund.id, status, failure_code: failureCode,
+    updated_at: new Date().toISOString(),
+  }).eq("id", candidate.id);
+  if (error) throw error;
+}
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -128,6 +168,8 @@ Deno.serve(async (req: Request) => {
     "checkout.session.async_payment_succeeded",
     "checkout.session.async_payment_failed",
     "charge.refunded",
+    "refund.updated",
+    "refund.failed",
   ]);
   if (!supported.has(event.type)) return json({ received: true, ignored: true });
 
@@ -222,6 +264,8 @@ Deno.serve(async (req: Request) => {
           currency: (session.currency ?? "usd").toLowerCase(),
         });
       }
+    } else if (event.type === "refund.updated" || event.type === "refund.failed") {
+      await reconcileRefund(event.data.object as Stripe.Refund);
     } else if (event.type === "charge.refunded") {
       const charge = event.data.object as Stripe.Charge;
       const paymentIntentId = typeof charge.payment_intent === "string"
@@ -238,6 +282,10 @@ Deno.serve(async (req: Request) => {
           .select("stripe_checkout_session_id").eq("stripe_payment_intent_id", paymentIntentId).maybeSingle();
         if (purchaseLookupError) throw purchaseLookupError;
         if (purchase) {
+          // Reconcile seller-initiated operations from Stripe's refund objects.
+          for (const refund of charge.refunds?.data ?? []) {
+            await reconcileRefund(refund);
+          }
           // Partial refunds do not automatically revoke paid digital access.
           if (charge.refunded) {
             const { error: entitlementError } = await db.from("purchase_entitlements").update({
