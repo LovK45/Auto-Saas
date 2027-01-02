@@ -130,6 +130,35 @@ async function refreshRefundOperations(){
 }
 $('refreshRefundOperations')?.addEventListener('click',refreshRefundOperations);
 
+
+async function refreshDisputes(){
+ const status=$('disputesStatus'),list=$('disputesList');if(!status||!list)return;
+ if(!sb||!activeUser){status.textContent='Seller sign-in required.';list.className='list empty';list.textContent='Sign in to review disputes.';return}
+ status.textContent='Loading Stripe disputes…';
+ try{
+  const {data,error}=await sb.functions.invoke('manage-stripe-disputes',{body:{action:'seller_list'}});
+  if(error)throw error;if(data?.error)throw new Error(data.error);
+  const rows=data.disputes||[];status.textContent=rows.length+' dispute(s) · latest 100';
+  list.className='list'+(rows.length?'':' empty');
+  list.innerHTML=rows.length?rows.map(x=>{
+   const due=x.evidence_due_by?new Date(x.evidence_due_by):null;
+   const dueText=due?due.toLocaleString():'No evidence deadline supplied';
+   const draft=JSON.stringify(x.evidence_draft||{},null,2);
+   return '<article class="dispute-card"><div class="dispute-head"><div><b>'+esc(String(x.product_key||'Order dispute'))+'</b><small>'+esc(moneyMinor(x.amount,x.currency))+' · '+esc(x.reason.replace(/_/g,' '))+'</small></div><span class="order-status '+(['won','warning_closed'].includes(x.status)?'is-success':['lost'].includes(x.status)?'is-error':'is-limited')+'">'+esc(x.status)+'</span></div><small>Dispute: '+esc(x.stripe_dispute_id)+' · Order: '+esc(x.stripe_checkout_session_id)+'</small><small>Evidence deadline: '+esc(dueText)+(due&&due.getTime()<Date.now()?' · Past deadline':'')+'</small><small>Evidence submitted: '+(x.evidence_submitted?'Yes':'No')+' · Refundable: '+(x.is_charge_refundable?'Yes':'No')+'</small><label>Evidence draft (JSON)<textarea data-dispute-evidence="'+esc(x.id)+'" rows="5" spellcheck="false">'+esc(draft)+'</textarea></label><label>Internal seller notes<textarea data-dispute-notes="'+esc(x.id)+'" rows="3">'+esc(x.seller_notes||'')+'</textarea></label><button class="secondary" data-save-dispute="'+esc(x.id)+'">Save evidence draft</button></article>';
+  }).join(''):'No Stripe disputes have been received for this seller.';
+ }catch(error){status.textContent='Could not load disputes.';list.className='list empty';list.textContent=error?.message||'Apply the dispute migration and deploy manage-stripe-disputes and the updated Stripe webhook.'}
+}
+$('refreshDisputes')?.addEventListener('click',refreshDisputes);
+$('disputesList')?.addEventListener('click',async event=>{
+ const button=event.target.closest('[data-save-dispute]');if(!button)return;
+ const id=button.dataset.saveDispute,ev=$('disputesList').querySelector('[data-dispute-evidence="'+CSS.escape(id)+'"]'),notes=$('disputesList').querySelector('[data-dispute-notes="'+CSS.escape(id)+'"]');
+ let evidence;try{evidence=JSON.parse(ev.value||'{}');if(!evidence||typeof evidence!=='object'||Array.isArray(evidence))throw new Error('Evidence must be a JSON object.')}catch(error){return note(error.message||'Evidence JSON is invalid.')}
+ button.disabled=true;button.textContent='Saving…';
+ try{const {data,error}=await sb.functions.invoke('manage-stripe-disputes',{body:{action:'seller_save_draft',dispute_id:id,evidence_draft:evidence,seller_notes:notes.value}});if(error)throw error;if(data?.error)throw new Error(data.error);note('Evidence draft saved. It has NOT been submitted to Stripe.');await refreshDisputes()}
+ catch(error){note('Could not save evidence draft: '+(error?.message||'Unknown error'))}
+ finally{button.disabled=false;button.textContent='Save evidence draft'}
+});
+
 async function refreshSales(){
  const status=$('salesStatus');
  if(!sb||!activeUser){status.textContent='Sign in required';$('purchaseList').className='list empty';$('purchaseList').textContent='Connect Supabase and sign in to see verified purchase records.';$('salesOrders').textContent=$('salesGross').textContent=$('salesRefunded').textContent=$('salesNet').textContent='—';$('salesWorkspace').textContent='Your secure workspace ID appears after you sign in and refresh sales.';return}
@@ -153,6 +182,7 @@ async function refreshSales(){
   refreshPurchaseEmails();
   refreshSupportCases();
   refreshRefundOperations();
+  refreshDisputes();
  }catch(error){status.textContent='Could not load';$('purchaseList').className='list empty';$('purchaseList').textContent='Sales could not be loaded: '+(error?.message||'Unknown error')+' · Apply both Stripe migrations and confirm the purchases owner-read policy.';note('Verified sales could not be refreshed.')}
 }
 
