@@ -113,6 +113,23 @@ $('purchaseEmailList').onclick=async event=>{
  }catch(error){note(error?.message||'Could not retry email.');button.disabled=false;button.textContent='Retry email'}
 };
 
+
+async function refreshRefundOperations(){
+ const status=$('refundOperationsStatus'),list=$('refundOperationsList');
+ if(!status||!list)return;
+ if(!sb||!activeUser){status.textContent='Seller sign-in required.';list.className='list empty';list.textContent='Sign in to review refund activity.';return}
+ status.textContent='Loading…';
+ try{
+  const {data,error}=await sb.functions.invoke('manage-stripe-refund',{body:{action:'seller_list'}});
+  if(error)throw error;if(data?.error)throw new Error(data.error);
+  const rows=data.operations||[];
+  status.textContent=rows.length+' refund operation(s) · latest 100';
+  list.className='list'+(rows.length?'':' empty');
+  list.innerHTML=rows.length?rows.map(x=>'<article class="refund-operation"><div class="refund-operation-head"><div><b>'+esc(moneyMinor(x.amount,x.currency))+'</b><small>'+esc(x.stripe_checkout_session_id)+'</small></div><span class="order-status '+(x.status==='succeeded'?'is-success':x.status==='failed'?'is-error':'is-limited')+'">'+esc(x.status)+'</span></div><small>Reason: '+esc(String(x.reason||'').replace(/_/g,' '))+' · Created '+esc(new Date(x.created_at).toLocaleString())+'</small>'+(x.stripe_refund_id?'<small>Stripe refund: '+esc(x.stripe_refund_id)+'</small>':'')+(x.failure_code?'<small>Failure code: '+esc(x.failure_code)+'</small>':'')+'</article>').join(''):'No seller-initiated refunds have been recorded.';
+ }catch(error){status.textContent='Could not load refund activity.';list.className='list empty';list.textContent=error?.message||'Deploy the updated manage-stripe-refund function and apply the refund operations migration.'}
+}
+$('refreshRefundOperations')?.addEventListener('click',refreshRefundOperations);
+
 async function refreshSales(){
  const status=$('salesStatus');
  if(!sb||!activeUser){status.textContent='Sign in required';$('purchaseList').className='list empty';$('purchaseList').textContent='Connect Supabase and sign in to see verified purchase records.';$('salesOrders').textContent=$('salesGross').textContent=$('salesRefunded').textContent=$('salesNet').textContent='—';$('salesWorkspace').textContent='Your secure workspace ID appears after you sign in and refresh sales.';return}
@@ -135,6 +152,7 @@ async function refreshSales(){
   status.textContent='Updated · '+rows.length+' records';
   refreshPurchaseEmails();
   refreshSupportCases();
+  refreshRefundOperations();
  }catch(error){status.textContent='Could not load';$('purchaseList').className='list empty';$('purchaseList').textContent='Sales could not be loaded: '+(error?.message||'Unknown error')+' · Apply both Stripe migrations and confirm the purchases owner-read policy.';note('Verified sales could not be refreshed.')}
 }
 
@@ -156,6 +174,7 @@ $('deliveryProductForms').onclick=async event=>{
 
 $('purchaseList').addEventListener('click',async event=>{const button=event.target.closest('[data-full-refund]');if(!button)return;const sid=button.dataset.fullRefund,amount=moneyMinor(Number(button.dataset.refundAmount),button.dataset.refundCurrency);if(!confirm('Issue a FULL refund of '+amount+' to '+(button.dataset.refundCustomer||'this customer')+'? This action is processed by Stripe and cannot be undone.'))return;button.disabled=true;button.textContent='Processing…';try{const {data,error}=await sb.functions.invoke('manage-stripe-refund',{body:{checkout_session_id:sid,idempotency_key:crypto.randomUUID(),reason:'requested_by_customer'}});if(error)throw error;if(data?.error)throw new Error(data.error);note('Refund '+(data.refund?.status||'accepted')+'. Refreshing Stripe order status…');await refreshSales()}catch(err){note(err.message||'Refund could not be processed. Check Stripe before retrying.');button.disabled=false;button.textContent='Refund remaining balance'}});
 $('refreshSales').onclick=refreshSales;
+$('refreshRefundOperations')?.addEventListener('click',refreshRefundOperations);
 let customerPurchases=[];
 async function supportApi(payload){const {data,error}=await sb.functions.invoke('manage-purchase-support',{body:payload});if(error)throw error;if(data?.error)throw new Error(data.error);return data}
 async function refreshSupportCases(){const status=$('sellerSupportStatus'),list=$('sellerSupportCases');if(!status||!list)return;if(!sb||!activeUser){status.textContent='Seller sign-in required.';return}status.textContent='Loading…';try{const data=await supportApi({action:'seller_list'}),rows=data.cases||[];status.textContent=rows.length+' support case(s)';list.className='list'+(rows.length?'':' empty');list.innerHTML=rows.length?rows.map(c=>'<article class="support-case"><div class="support-case-head"><div><b>'+esc(c.case_type.replace(/_/g,' '))+'</b><small>'+esc(c.customer_email)+' · '+esc(c.product_name||c.product_key)+'</small></div><span class="order-status is-limited">'+esc(c.status)+'</span></div><p><b>'+esc(c.subject)+'</b></p><p>'+esc(c.message)+'</p><small>Order: '+esc(c.stripe_checkout_session_id)+'</small><div class="support-case-actions"><select data-support-status="'+esc(c.id)+'"><option value="open" '+(c.status==='open'?'selected':'')+'>Open</option><option value="in_progress" '+(c.status==='in_progress'?'selected':'')+'>In progress</option><option value="resolved" '+(c.status==='resolved'?'selected':'')+'>Resolved</option><option value="closed" '+(c.status==='closed'?'selected':'')+'>Closed</option></select><button class="secondary" data-save-support="'+esc(c.id)+'">Save status</button></div></article>').join(''):'No support cases yet.'}catch(e){status.textContent=e.message||'Could not load cases.';list.textContent='Support queue unavailable.'}}
